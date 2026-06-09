@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JetEngine Locations Geocoder</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-2: #273449;
+    --accent: #38bdf8;
+    --accent-2: #0ea5e9;
+    --ok: #22c55e;
+    --fail: #ef4444;
+    --warn: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1e293b, var(--bg));
+    color: var(--text);
+    min-height: 100vh;
+    padding: 32px 16px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 28px; }
+  header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: .3px; }
+  header p { margin: 0; color: var(--muted); font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  .step-title { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); margin: 0 0 14px; font-weight: 700; }
+  .drop {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 38px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: .2s;
+    background: var(--card-2);
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: #2c3e57; }
+  .drop .big { font-size: 40px; margin-bottom: 8px; }
+  .drop .hint { color: var(--muted); font-size: 14px; }
+  .file-info { margin-top: 14px; font-size: 14px; color: var(--ok); display: none; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .field { flex: 1; min-width: 220px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 11px 13px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    color: #04293c;
+    border: none;
+    padding: 13px 26px;
+    border-radius: 11px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .15s;
+  }
+  .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .progress-shell { height: 12px; background: var(--card-2); border-radius: 99px; overflow: hidden; margin: 16px 0 10px; border: 1px solid var(--border); }
+  .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .3s; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+  .stats .s b { font-size: 18px; }
+  .s.ok b { color: var(--ok); } .s.fail b { color: var(--fail); } .s.tot b { color: var(--accent); }
+  .log {
+    margin-top: 14px;
+    background: #0b1220;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    height: 230px;
+    overflow-y: auto;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .log .l-ok { color: var(--ok); }
+  .log .l-fail { color: var(--fail); }
+  .log .l-warn { color: var(--warn); }
+  .log .l-muted { color: var(--muted); }
+  .hidden { display: none; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>JetEngine Locations Geocoder</h1>
+    <p>Upload the raw CSV &rarr; auto-fill address + coordinates &rarr; download the ready-to-import file.</p>
+  </header>
+
+  <!-- Step 1: Upload -->
+  <div class="card">
+    <p class="step-title">1 &mdash; Upload your CSV</p>
+    <div class="drop" id="drop">
+      <div class="big">&#128228;</div>
+      <div>Drag &amp; drop your CSV here, or <b>click to choose</b></div>
+      <div class="hint">Expected columns: Owner(s), Business Name, City, State, ZIP</div>
+      <input type="file" id="file" accept=".csv" class="hidden">
+    </div>
+    <div class="file-info" id="fileInfo"></div>
+  </div>
+
+  <!-- Step 2: Settings -->
+  <div class="card">
+    <p class="step-title">2 &mdash; JetEngine field key</p>
+    <div class="row">
+      <div class="field">
+        <label>Map field hash (from JetEngine)</label>
+        <input type="text" id="fieldKey" value="884d9804999fc47a3c2694e49ad2536a">
+      </div>
+    </div>
+    <p class="note">
+      Output columns: <code>post_title, owner, bussiness_name, city, state, zip, address,
+      &lt;hash&gt;_lat, &lt;hash&gt;_lng</code>
+    </p>
+  </div>
+
+  <!-- Step 3: Run -->
+  <div class="card">
+    <p class="step-title">3 &mdash; Geocode &amp; download</p>
+    <div class="actions">
+      <button class="btn" id="startBtn" disabled>&#9654; Start geocoding</button>
+      <button class="btn ghost hidden" id="downloadBtn">&#11015; Download result CSV</button>
+      <button class="btn ghost hidden" id="stopBtn">&#9632; Stop</button>
+    </div>
+
+    <div class="progress-shell"><div class="progress-bar" id="bar"></div></div>
+    <div class="stats">
+      <span class="s tot">Processed: <b id="cProc">0</b> / <span id="cTotal">0</span></span>
+      <span class="s ok">Success: <b id="cOk">0</b></span>
+      <span class="s fail">Failed: <b id="cFail">0</b></span>
+    </div>
+    <div class="log" id="log"></div>
+    <p class="note">
+      Geocoding uses OpenStreetMap Nominatim with a ~1 second delay per row (their fair-use policy),
+      so 90 rows take about 2 minutes. Keep this tab open while it runs.
+    </p>
+  </div>
+
+  <footer>Runs 100% in your browser &mdash; no data is uploaded to any server except map lookups.</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), fileInfo = $("fileInfo");
+const startBtn = $("startBtn"), downloadBtn = $("downloadBtn"), stopBtn = $("stopBtn");
+const bar = $("bar"), logEl = $("log");
+const cProc = $("cProc"), cTotal = $("cTotal"), cOk = $("cOk"), cFail = $("cFail");
+
+let rows = [];          // parsed input rows (array of objects)
+let resultCsv = "";     // built output csv
+let stopFlag = false;
+
+// ---------- CSV parsing (handles quotes, commas, newlines) ----------
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = "", i = 0, inQuotes = false;
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); // strip BOM
+  while (i < text.length) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i+1] === '"') { field += '"'; i += 2; continue; }
+        inQuotes = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if (c === '"') { inQuotes = true; i++; continue; }
+    if (c === ',') { row.push(field); field = ""; i++; continue; }
+    if (c === '\r') { i++; continue; }
+    if (c === '\n') { row.push(field); rows.push(row); row = []; field = ""; i++; continue; }
+    field += c; i++;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function rowsToObjects(matrix) {
+  if (!matrix.length) return [];
+  const headers = matrix[0].map(h => h.trim());
+  const out = [];
+  for (let r = 1; r < matrix.length; r++) {
+    const cells = matrix[r];
+    if (cells.length === 1 && cells[0].trim() === "") continue; // blank line
+    const obj = {};
+    headers.forEach((h, idx) => obj[h] = (cells[idx] ?? "").trim());
+    out.push(obj);
+  }
+  return out;
+}
+
+// flexible header lookup (case/spacing tolerant)
+function pick(obj, names) {
+  const keys = Object.keys(obj);
+  for (const name of names) {
+    const found = keys.find(k => k.toLowerCase().replace(/[^a-z]/g, "") === name);
+    if (found) return obj[found];
+  }
+  return "";
+}
+
+function csvCell(v) {
+  v = (v ?? "").toString();
+  return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+
+function cleanZip(z) {
+  z = (z ?? "").toString().trim();
+  return z.endsWith(".0") ? z.slice(0, -2) : z;
+}
+
+// ---------- logging ----------
+function log(msg, cls) {
+  const div = document.createElement("div");
+  if (cls) div.className = cls;
+  div.textContent = msg;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ---------- geocoding ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function geocode(query) {
+  const url = "https://nominatim.openstreetmap.org/search?" +
+    new URLSearchParams({ q: query, format: "json", limit: "1" });
+  try {
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (data && data.length) {
+      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+    }
+  } catch (e) {
+    log("  error: " + e.message, "l-fail");
+  }
+  return { lat: null, lng: null };
+}
+
+// ---------- file handling ----------
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const matrix = parseCSV(e.target.result);
+    rows = rowsToObjects(matrix);
+    fileInfo.style.display = "block";
+    fileInfo.textContent = `\u2713 ${file.name} loaded \u2014 ${rows.length} rows`;
+    cTotal.textContent = rows.length;
+    startBtn.disabled = rows.length === 0;
+    downloadBtn.classList.add("hidden");
+    logEl.innerHTML = "";
+    log(`Loaded ${rows.length} rows. Columns: ${Object.keys(rows[0] || {}).join(", ")}`, "l-muted");
+  };
+  reader.readAsText(file, "UTF-8");
+}
+
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", e => { if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+// ---------- main run ----------
+async function run() {
+  stopFlag = false;
+  const key = $("fieldKey").value.trim() || "884d9804999fc47a3c2694e49ad2536a";
+  const LAT = key + "_lat", LNG = key + "_lng";
+  const headers = ["post_title","owner","bussiness_name","city","state","zip","address",LAT,LNG];
+
+  startBtn.disabled = true;
+  fileInput.disabled = true;
+  downloadBtn.classList.add("hidden");
+  stopBtn.classList.remove("hidden");
+  logEl.innerHTML = "";
+
+  const outRows = [];
+  let ok = 0, fail = 0;
+  cOk.textContent = "0"; cFail.textContent = "0"; cProc.textContent = "0";
+  bar.style.width = "0%";
+  log(`Starting geocoding for ${rows.length} addresses...`, "l-muted");
+
+  for (let i = 0; i < rows.length; i++) {
+    if (stopFlag) { log("Stopped by user.", "l-warn"); break; }
+    const row = rows[i];
+    const owner = pick(row, ["owners","owner"]);
+    const biz   = pick(row, ["businessname","bussinessname"]);
+    const city  = pick(row, ["city"]);
+    const state = pick(row, ["state"]);
+    const zip   = cleanZip(pick(row, ["zip","zipcode","postalcode"]));
+
+    const title = biz || owner;
+    const address = [biz || owner, city, state, zip].filter(Boolean).join(", ");
+    const query = [biz || owner, city, state, zip, "USA"].filter(Boolean).join(", ");
+
+    log(`[${i+1}/${rows.length}] ${title.slice(0,50)}`);
+
+    let { lat, lng } = await geocode(query);
+
+    if (lat == null) {
+      const query2 = [city, state, zip, "USA"].filter(Boolean).join(", ");
+      log("  retrying with: " + query2, "l-warn");
+      await sleep(1100);
+      ({ lat, lng } = await geocode(query2));
+    }
+
+    if (lat != null) { ok++; log(`  \u2713 ${lat.toFixed(5)}, ${lng.toFixed(5)}`, "l-ok"); }
+    else { fail++; log("  \u2717 not found", "l-fail"); }
+
+    outRows.push({
+      post_title: title, owner, bussiness_name: biz, city, state, zip, address,
+      [LAT]: lat != null ? lat.toFixed(6) : "",
+      [LNG]: lng != null ? lng.toFixed(6) : "",
+    });
+
+    cProc.textContent = i + 1;
+    cOk.textContent = ok; cFail.textContent = fail;
+    bar.style.width = ((i + 1) / rows.length * 100) + "%";
+
+    if (i < rows.length - 1 && !stopFlag) await sleep(1100); // Nominatim rate limit
+  }
+
+  // build CSV (with BOM for Excel)
+  const lines = [headers.map(csvCell).join(",")];
+  for (const r of outRows) lines.push(headers.map(h => csvCell(r[h])).join(","));
+  resultCsv = "\uFEFF" + lines.join("\r\n");
+
+  log("=".repeat(40), "l-muted");
+  log(`Done. \u2713 ${ok} success  \u2717 ${fail} failed (${outRows.length} rows written).`, "l-ok");
+
+  stopBtn.classList.add("hidden");
+  startBtn.disabled = false;
+  fileInput.disabled = false;
+  if (outRows.length) downloadBtn.classList.remove("hidden");
+}
+
+function download() {
+  const blob = new Blob([resultCsv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "jetengine_locations.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+startBtn.addEventListener("click", run);
+stopBtn.addEventListener("click", () => { stopFlag = true; });
+downloadBtn.addEventListener("click", download);
+</script>
+</body>
+</html>

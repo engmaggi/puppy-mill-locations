@@ -1,0 +1,5 @@
+# Normalize line endings across all environments
+* text=auto eol=lf
+
+# Keep CSV files as-is to avoid corrupting data
+*.csv text eol=lf

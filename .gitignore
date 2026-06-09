@@ -1,0 +1,10 @@
+# Python script (internal tool, not for deployment)
+*.py
+
+# Client data files
+*.csv
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
